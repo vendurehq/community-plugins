@@ -308,6 +308,7 @@ export class StripeService {
         reason?: string,
     ): Promise<StripeRefund> {
         const stripe = await this.getStripeClient(ctx, order);
+        const requestOptions = await this.resolveRequestOptions(ctx, order);
         const structuredReason = isStripeRefundReason(reason) ? reason : undefined;
         const params: Parameters<typeof stripe.refunds.create>[0] = {
             payment_intent: payment.transactionId,
@@ -318,7 +319,7 @@ export class StripeService {
         // No idempotency key of our own: refunds are repeatable, so (payment intent, amount) does not
         // identify one refund, and a colliding key makes Stripe replay an earlier refund instead of
         // creating a new one. The SDK attaches a per-call key to its own network retries.
-        return stripe.refunds.create(params);
+        return stripe.refunds.create(params, requestOptions);
     }
 
     /**
