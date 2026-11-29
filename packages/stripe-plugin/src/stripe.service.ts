@@ -309,12 +309,25 @@ export class StripeService {
     ): Promise<StripeRefund> {
         const stripe = await this.getStripeClient(ctx, order);
         const requestOptions = await this.resolveRequestOptions(ctx, order);
+        const additionalParams = await this.options.refundCreateParams?.(
+            new Injector(this.moduleRef),
+            ctx,
+            order,
+            payment,
+            amount,
+        );
         const structuredReason = isStripeRefundReason(reason) ? reason : undefined;
+        const metadata = {
+            ...(additionalParams?.metadata ? sanitizeMetadata(additionalParams.metadata) : {}),
+            ...(reason && !structuredReason ? { vendureRefundReason: reason } : {}),
+        };
         const params: Parameters<typeof stripe.refunds.create>[0] = {
+            ...additionalParams,
+            // The reason given for this refund wins over a default from refundCreateParams.
+            ...(structuredReason ? { reason: structuredReason } : {}),
+            ...(Object.keys(metadata).length > 0 ? { metadata } : {}),
             payment_intent: payment.transactionId,
             amount,
-            ...(structuredReason ? { reason: structuredReason } : {}),
-            ...(reason && !structuredReason ? { metadata: { vendureRefundReason: reason } } : {}),
         };
         // No idempotency key of our own: refunds are repeatable, so (payment intent, amount) does not
         // identify one refund, and a colliding key makes Stripe replay an earlier refund instead of

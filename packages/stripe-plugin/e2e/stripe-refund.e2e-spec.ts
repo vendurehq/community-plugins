@@ -5,7 +5,7 @@ import { createTestEnvironment, E2E_DEFAULT_CHANNEL_TOKEN } from '@vendure/testi
 import nock from 'nock';
 import fetch from 'node-fetch';
 import path from 'path';
-import { Stripe } from 'stripe';
+import Stripe from 'stripe';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 
 import { initialData } from '../../../e2e-common/e2e-initial-data';
@@ -50,12 +50,12 @@ describe('Stripe refunds', () => {
         await server.init({
             initialData,
             productsCsvPath: path.join(__dirname, 'fixtures/e2e-products-minimal.csv'),
-            customerCount: 6,
+            customerCount: 8,
         });
         await adminClient.asSuperAdmin();
         ({
             customers: { items: customers },
-        } = await adminClient.query(getCustomerListDocument, { options: { take: 6 } }));
+        } = await adminClient.query(getCustomerListDocument, { options: { take: 8 } }));
         // Any Stripe call without a mock fails the test instead of reaching the network.
         nock.disableNetConnect();
         nock.enableNetConnect(/(localhost|127\.0\.0\.1)/);
@@ -119,9 +119,10 @@ describe('Stripe refunds', () => {
             request: { id: 'req_0', idempotency_key: null },
             type: 'payment_intent.succeeded',
         });
-        const header = new Stripe('test-api-key', {
-            apiVersion: '2023-08-16',
-        }).webhooks.generateTestHeaderString({ payload: body, secret: 'test-signing-secret' });
+        const header = new Stripe('test-api-key').webhooks.generateTestHeaderString({
+            payload: body,
+            secret: 'test-signing-secret',
+        });
         const result = await fetch(`http://localhost:${serverPort}/payments/stripe`, {
             method: 'post',
             body,
@@ -155,5 +156,103 @@ describe('Stripe refunds', () => {
         await refundOrderLine(adminClient, order.lines[0].id, 1, payment.id, 0);
 
         expect(request.stripeAccount).toEqual('acct_connected');
+    });
+
+    describe('refundCreateParams', () => {
+        afterEach(() => {
+            StripePlugin.options.refundCreateParams = undefined;
+        });
+
+        it('merges the returned params and passes the order, payment and amount', async () => {
+            const { order, payment } = await settledPayment(2, 'pi_destination');
+            const seen: { orderCode?: string; paymentId?: unknown; amount?: number } = {};
+            StripePlugin.options.refundCreateParams = (injector, ctx, refundedOrder, p, amount) => {
+                seen.orderCode = refundedOrder.code;
+                seen.paymentId = p.id;
+                seen.amount = amount;
+                return Promise.resolve({ reverse_transfer: true, refund_application_fee: false });
+            };
+            const request = mockRefund();
+
+            const refund = await refundOrderLine(adminClient, order.lines[0].id, 1, payment.id, 0);
+
+            expect(request.body).toEqual({
+                payment_intent: 'pi_destination',
+                amount: String(refund.total),
+                reverse_transfer: 'true',
+                refund_application_fee: 'false',
+            });
+            expect(seen).toEqual({
+                orderCode: order.code,
+                paymentId: expect.anything(),
+                amount: refund.total,
+            });
+        });
+
+        it('cannot change which payment is refunded, or by how much', async () => {
+            const { order, payment } = await settledPayment(3, 'pi_authoritative');
+            StripePlugin.options.refundCreateParams = () =>
+                ({ payment_intent: 'pi_other', amount: 1 }) as object;
+            const request = mockRefund();
+
+            const refund = await refundOrderLine(adminClient, order.lines[0].id, 1, payment.id, 0);
+
+            expect(request.body).toEqual({
+                payment_intent: 'pi_authoritative',
+                amount: String(refund.total),
+            });
+        });
+
+        it('sanitizes the returned metadata', async () => {
+            const { order, payment } = await settledPayment(4, 'pi_metadata');
+            StripePlugin.options.refundCreateParams = () => ({
+                metadata: { kept: 'value', dropped: 'x'.repeat(501) },
+            });
+            const request = mockRefund();
+
+            await refundOrderLine(adminClient, order.lines[0].id, 1, payment.id, 0);
+
+            expect(request.body?.['metadata[kept]']).toEqual('value');
+            expect(request.body).not.toHaveProperty('metadata[dropped]');
+        });
+
+        it('keeps its metadata next to a free-text refund reason', async () => {
+            const { order, payment } = await settledPayment(6, 'pi_reason_metadata');
+            StripePlugin.options.refundCreateParams = () => ({
+                reason: 'duplicate',
+                metadata: { kept: 'value' },
+            });
+            const request = mockRefund();
+
+            await refundOrderLine(adminClient, order.lines[0].id, 1, payment.id, 0, 'customer-changed-mind');
+
+            expect(request.body?.reason).toEqual('duplicate');
+            expect(request.body?.['metadata[kept]']).toEqual('value');
+            expect(request.body?.['metadata[vendureRefundReason]']).toEqual('customer-changed-mind');
+        });
+
+        it('lets a Stripe refund reason given for the refund win over its own', async () => {
+            const { order, payment } = await settledPayment(7, 'pi_reason_override');
+            StripePlugin.options.refundCreateParams = () => ({ reason: 'duplicate' });
+            const request = mockRefund();
+
+            await refundOrderLine(adminClient, order.lines[0].id, 1, payment.id, 0, 'requested_by_customer');
+
+            expect(request.body?.reason).toEqual('requested_by_customer');
+        });
+
+        it('does not refund if the callback fails', async () => {
+            const { order, payment } = await settledPayment(5, 'pi_throws');
+            StripePlugin.options.refundCreateParams = () => {
+                throw new Error('Could not resolve refund params');
+            };
+            const request = mockRefund();
+
+            await expect(refundOrderLine(adminClient, order.lines[0].id, 1, payment.id, 0)).rejects.toThrow(
+                'Could not resolve refund params',
+            );
+
+            expect(request.body).toBeUndefined();
+        });
     });
 });

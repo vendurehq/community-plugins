@@ -62,6 +62,7 @@ export async function refundOrderLine(
     quantity: number,
     paymentId: string,
     adjustment: number,
+    reason?: string,
 ): Promise<FragmentOf<typeof refundFragment>> {
     const { refundOrder } = await adminClient.query(refundOrderDocument, {
         input: {
@@ -69,6 +70,7 @@ export async function refundOrderLine(
             shipping: 0,
             adjustment,
             paymentId,
+            reason,
         },
     });
     if (!refundOrder || 'errorCode' in refundOrder) {
