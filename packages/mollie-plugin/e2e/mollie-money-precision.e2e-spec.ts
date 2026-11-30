@@ -3,10 +3,14 @@ import { OrderStatus } from '@mollie/api-client';
 import {
     ChannelService,
     ConfigService,
+    CurrencyCode,
     DefaultMoneyStrategy,
     LanguageCode,
     mergeConfig,
+    Order,
+    OrderLine,
     OrderService,
+    ProductVariant,
     RequestContext,
 } from '@vendure/core';
 import {
@@ -24,7 +28,7 @@ import { initialData } from '../../../e2e-common/e2e-initial-data';
 import { TEST_SETUP_TIMEOUT_MS, testConfig } from '../../../e2e-common/test-config';
 import { MolliePlugin } from '../src';
 import { molliePaymentHandler } from '../src/mollie.handler';
-import { amountToCents, getMoneyPrecision, toAmount } from '../src/mollie.helpers';
+import { amountToCents, getMoneyPrecision, toAmount, toMolliePaymentLines } from '../src/mollie.helpers';
 
 import { mollieMockData } from './fixtures/mollie-mock-data';
 import {
@@ -89,6 +93,41 @@ describe('Converting between Vendure money and Mollie amounts', () => {
         expect(getMoneyPrecision(configWith(3))).toBe(3);
         expect(getMoneyPrecision(configWith(0))).toBe(0);
         expect(getMoneyPrecision(configWith(undefined))).toBe(2);
+    });
+});
+
+describe('Mollie payment line rounding', () => {
+    // https://github.com/vendurehq/community-plugins/issues/57
+    it('Should preserve the line total when the gross unit price cannot be represented in cents', () => {
+        const orderLine = new OrderLine({
+            productVariant: new ProductVariant({ name: 'Widget' }),
+            quantity: 3,
+            listPrice: 99,
+            listPriceIncludesTax: false,
+            taxLines: [{ description: 'VAT', taxRate: 21 }],
+        });
+        const order = new Order({
+            currencyCode: CurrencyCode.EUR,
+            lines: [orderLine],
+            shippingLines: [],
+            surcharges: [],
+        });
+
+        expect(orderLine.proratedLinePriceWithTax).toBe(359);
+        const paymentLines = toMolliePaymentLines(order, 0) ?? [];
+        expect(paymentLines.reduce((sum, line) => sum + amountToCents(line.totalAmount), 0)).toBe(359);
+        const vatTotal = paymentLines.reduce(
+            (sum, line) => sum + (line.vatAmount ? amountToCents(line.vatAmount) : 0),
+            0,
+        );
+        expect(vatTotal).toBe(62);
+
+        for (const line of paymentLines) {
+            const discount = line.discountAmount ? amountToCents(line.discountAmount) : 0;
+            expect(amountToCents(line.unitPrice) * line.quantity - discount).toBe(
+                amountToCents(line.totalAmount),
+            );
+        }
     });
 });
 
