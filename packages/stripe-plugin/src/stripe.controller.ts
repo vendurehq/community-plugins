@@ -15,6 +15,7 @@ import {
     RequestContextService,
     TransactionalConnection,
 } from '@vendure/core';
+import { TRANSACTION_MANAGER_KEY } from '@vendure/core/dist/common/constants';
 import { OrderStateTransitionError } from '@vendure/core/dist/common/error/generated-graphql-shop-errors';
 import type { Response } from 'express';
 import Stripe from 'stripe';
@@ -38,6 +39,15 @@ class AuthorizationNotUsableError extends Error {}
 
 @Controller('payments')
 export class StripeController {
+    /**
+     * Per-order mutex chains serializing webhook settlement within this
+     * process. The row lock inside the transaction covers overlap across
+     * processes, but SQLite-family drivers skip it (see lockOrderForUpdate) —
+     * and the e2e suite runs on sqljs — so same-process overlap is serialized
+     * here instead.
+     */
+    private readonly settlementLocks = new Map<string, Promise<void>>();
+
     constructor(
         @Inject(STRIPE_PLUGIN_OPTIONS) private options: StripePluginOptions,
         private paymentMethodService: PaymentMethodService,
@@ -128,6 +138,7 @@ export class StripeController {
         // capture can never succeed while Vendure rolls back the payment.
         let orderToCapture: Order | undefined;
 
+        const releaseSettlementLock = await this.acquireOrderSettlementLock(orderCode);
         try {
             await this.connection.withTransaction(outerCtx, async (ctx: RequestContext) => {
                 // Serialize webhook processing per order: a concurrent delivery of the same event
@@ -145,10 +156,6 @@ export class StripeController {
                     );
                 }
                 orderForVoid = order;
-
-                // The secret was resolved without the order; run the unchanged
-                // eligibility gate now that the order is known.
-                await this.stripeService.getStripeClient(ctx, order);
 
                 if (event.type === 'payment_intent.payment_failed') {
                     const message = paymentIntent.last_payment_error?.message ?? 'unknown error';
@@ -244,6 +251,13 @@ export class StripeController {
                     }
                 }
 
+                // The secret was resolved without the order; run the unchanged eligibility gate now
+                // that the order is known, and only for a delivery that has work to do. It must stay
+                // below the recorded-payment lookup: once an intent is matched to a payment there is
+                // nothing left to settle, and re-evaluating checkout eligibility for a settled order
+                // turned an acknowledged replay into a 5xx, which Stripe then retried forever.
+                await this.stripeService.getStripeClient(ctx, order);
+
                 if (order.state !== 'ArrangingPayment' && order.state !== 'ArrangingAdditionalPayment') {
                     // The stripe plugin based on https://github.com/vendurehq/vendure/pull/3624 can export the
                     // StripeService to support additional payment flows where state can be ArrangingAdditionalPayment.
@@ -269,6 +283,14 @@ export class StripeController {
                             languageCode,
                             request,
                         );
+                        // A context built from scratch carries no transaction manager, so the
+                        // retried transition would open a second connection while this transaction
+                        // holds the order row lock and waits for it: Postgres closes that cycle with
+                        // 55P03. Hand the caller's transaction to the re-scoped context instead,
+                        // the same way TransactionWrapper does for a nested transaction.
+                        (ctxWithDefaultChannel as any)[TRANSACTION_MANAGER_KEY] = (ctx as any)[
+                            TRANSACTION_MANAGER_KEY
+                        ];
 
                         transitionToStateResult = await this.orderService.transitionToState(
                             ctxWithDefaultChannel,
@@ -291,8 +313,15 @@ export class StripeController {
                         );
                         if (isManualCapture) {
                             shouldVoidAuthorization = true;
+                            return;
                         }
-                        return;
+                        // Automatic capture: the funds are already charged, so failing silently
+                        // with a 200 would leave the order unsettled with no retry. Throw so the
+                        // catch below answers 5xx and Stripe redelivers; the idempotency guard
+                        // makes redelivery safe.
+                        throw new InternalServerError(
+                            `Stripe settlement failed for order ${orderCode}: could not transition to ArrangingPayment`,
+                        );
                     }
                 }
 
@@ -321,8 +350,13 @@ export class StripeController {
                     // example the item sold out), so the hold must be released.
                     if (isManualCapture) {
                         shouldVoidAuthorization = true;
+                        return;
                     }
-                    return;
+                    // Automatic capture: see the transition failure above — fail the request so
+                    // Stripe retries instead of recording it as delivered.
+                    throw new InternalServerError(
+                        `Stripe settlement failed for order ${orderCode}: ${addPaymentToOrderResult.message}`,
+                    );
                 }
 
                 if (isManualCapture && !(await this.isReadyForCapture(ctx, addPaymentToOrderResult))) {
@@ -367,6 +401,8 @@ export class StripeController {
                 }
             }
             // Otherwise the payment was rolled back on purpose and the hold is voided below.
+        } finally {
+            releaseSettlementLock();
         }
 
         if (orderToCapture && !response.headersSent) {
@@ -575,6 +611,29 @@ export class StripeController {
             where: { id: orderId },
             lock: { mode: 'pessimistic_write' },
         });
+    }
+
+    /**
+     * Acquires the per-order settlement mutex, serializing overlapping webhook deliveries within
+     * this process. The returned function releases the mutex and must run once the settlement
+     * transaction settles (see the `finally` at the call site) so a failed delivery cannot wedge
+     * later ones. The chain entry is removed once it drains, so the map does not grow over time.
+     */
+    private async acquireOrderSettlementLock(orderCode: string): Promise<() => void> {
+        const previous = this.settlementLocks.get(orderCode) ?? Promise.resolve();
+        let release: () => void = () => undefined;
+        const current = new Promise<void>(resolve => {
+            release = resolve;
+        });
+        const mine = previous.then(() => current);
+        this.settlementLocks.set(orderCode, mine);
+        await previous;
+        return () => {
+            release();
+            if (this.settlementLocks.get(orderCode) === mine) {
+                this.settlementLocks.delete(orderCode);
+            }
+        };
     }
 
     private async createContext(
