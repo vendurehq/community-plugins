@@ -316,13 +316,14 @@ export class StripeService {
             payment,
             amount,
         );
+        const { metadata: additionalMetadata, ...restAdditionalParams } = additionalParams ?? {};
         const structuredReason = isStripeRefundReason(reason) ? reason : undefined;
-        const metadata = {
-            ...(additionalParams?.metadata ? sanitizeMetadata(additionalParams.metadata) : {}),
+        const metadata = sanitizeMetadata({
+            ...(additionalMetadata || {}),
             ...(reason && !structuredReason ? { vendureRefundReason: reason } : {}),
-        };
+        });
         const params: Parameters<typeof stripe.refunds.create>[0] = {
-            ...additionalParams,
+            ...restAdditionalParams,
             // The reason given for this refund wins over a default from refundCreateParams.
             ...(structuredReason ? { reason: structuredReason } : {}),
             ...(Object.keys(metadata).length > 0 ? { metadata } : {}),

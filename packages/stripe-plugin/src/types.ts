@@ -28,7 +28,9 @@ type AdditionalRequestOptions = Partial<Omit<StripeRequestOptions, 'idempotencyK
 
 type AdditionalCustomerCreateParams = Partial<Omit<StripeCustomerCreateParams, 'email'>>;
 
-type AdditionalRefundCreateParams = Partial<Omit<StripeRefundCreateParams, 'payment_intent' | 'amount'>>;
+type AdditionalRefundCreateParams = Partial<
+    Omit<StripeRefundCreateParams, 'payment_intent' | 'amount' | 'charge'>
+>;
 
 /**
  * @description

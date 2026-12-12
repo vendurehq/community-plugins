@@ -50,12 +50,12 @@ describe('Stripe refunds', () => {
         await server.init({
             initialData,
             productsCsvPath: path.join(__dirname, 'fixtures/e2e-products-minimal.csv'),
-            customerCount: 8,
+            customerCount: 9,
         });
         await adminClient.asSuperAdmin();
         ({
             customers: { items: customers },
-        } = await adminClient.query(getCustomerListDocument, { options: { take: 8 } }));
+        } = await adminClient.query(getCustomerListDocument, { options: { take: 9 } }));
         // Any Stripe call without a mock fails the test instead of reaching the network.
         nock.disableNetConnect();
         nock.enableNetConnect(/(localhost|127\.0\.0\.1)/);
@@ -214,6 +214,21 @@ describe('Stripe refunds', () => {
 
             expect(request.body?.['metadata[kept]']).toEqual('value');
             expect(request.body).not.toHaveProperty('metadata[dropped]');
+        });
+
+        it('omits metadata when every returned entry is dropped by sanitization', async () => {
+            const { order, payment } = await settledPayment(8, 'pi_metadata_dropped');
+            StripePlugin.options.refundCreateParams = () => ({
+                metadata: { dropped: 'x'.repeat(501) },
+            });
+            const request = mockRefund();
+
+            const refund = await refundOrderLine(adminClient, order.lines[0].id, 1, payment.id, 0);
+
+            expect(request.body).toEqual({
+                payment_intent: 'pi_metadata_dropped',
+                amount: String(refund.total),
+            });
         });
 
         it('keeps its metadata next to a free-text refund reason', async () => {
