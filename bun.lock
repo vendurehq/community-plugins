@@ -177,6 +177,25 @@
         "@vendure/core": "^3.6.0-0",
       },
     },
+    "packages/stapleport-collect-plugin": {
+      "name": "@vendure-community/stapleport-collect-plugin",
+      "version": "0.1.0",
+      "devDependencies": {
+        "@nestjs/common": "11.1.19",
+        "@vendure/common": "3.6.0-minor-202603280303",
+        "@vendure/core": "3.6.0-minor-202603280303",
+        "@vendure/testing": "3.6.0-minor-202603280303",
+        "rimraf": "^5.0.5",
+        "sql.js": "1.14.1",
+        "typeorm": "0.3.28",
+        "typescript": "5.8.2",
+      },
+      "peerDependencies": {
+        "@nestjs/common": "^11.0.0 || ^12.0.0",
+        "@vendure/core": "^3.6.0-0",
+        "typeorm": "^0.3.28",
+      },
+    },
     "packages/stellate-plugin": {
       "name": "@vendure-community/stellate-plugin",
       "version": "1.0.0",
@@ -987,6 +1006,7 @@
 
     "@vendure-community/sentry-plugin": ["@vendure-community/sentry-plugin@workspace:packages/sentry-plugin"],
 
+    "@vendure-community/stapleport-collect-plugin": ["@vendure-community/stapleport-collect-plugin@workspace:packages/stapleport-collect-plugin"],
     "@vendure-community/stellate-plugin": ["@vendure-community/stellate-plugin@workspace:packages/stellate-plugin"],
 
     "@vendure-community/stripe-plugin": ["@vendure-community/stripe-plugin@workspace:packages/stripe-plugin"],
