@@ -1,0 +1,49 @@
+{
+    "name": "@vendure-community/stapleport-collect-plugin",
+    "version": "0.1.0",
+    "description": "Stapleport Collect hosted USDT checkout on BSC for USD and EUR orders in Vendure",
+    "license": "GPL-3.0-or-later",
+    "main": "dist/index.js",
+    "types": "dist/index.d.ts",
+    "files": [
+        "dist",
+        "MIT-NOTICE"
+    ],
+    "scripts": {
+        "build": "rimraf dist && tsc",
+        "test": "node --test test/*.test.cjs",
+        "lint": "eslint src",
+        "watch": "tsc --watch",
+        "ci": "npm run build"
+    },
+    "peerDependencies": {
+        "@nestjs/common": "^11.0.0 || ^12.0.0",
+        "@vendure/core": "^3.6.0-0",
+        "typeorm": "^0.3.28"
+    },
+    "devDependencies": {
+        "@vendure/common": "3.6.0-minor-202603280303",
+        "@vendure/core": "3.6.0-minor-202603280303",
+        "@vendure/testing": "3.6.0-minor-202603280303",
+        "rimraf": "^5.0.5",
+        "typescript": "5.8.2",
+        "sql.js": "1.14.1",
+        "@nestjs/common": "11.1.19",
+        "typeorm": "0.3.28"
+    },
+    "exports": {
+        ".": {
+            "types": "./dist/index.d.ts",
+            "default": "./dist/index.js"
+        }
+    },
+    "repository": {
+        "type": "git",
+        "url": "https://github.com/vendurehq/community-plugins",
+        "directory": "packages/stapleport-collect-plugin"
+    },
+    "publishConfig": {
+        "access": "public",
+        "provenance": true
+    }
+}
