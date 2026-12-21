@@ -1,10 +1,26 @@
 {
-    "extends": "../../tsconfig.base.json",
-    "compilerOptions": {
-        "declaration": true,
-        "removeComments": false,
-        "noLib": false,
-        "skipLibCheck": true,
-        "sourceMap": true
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "declaration": true,
+    "removeComments": false,
+    "noLib": false,
+    "skipLibCheck": true,
+    "sourceMap": true,
+    // The repo root hoists NestJS 11 for the v3 plugins. Type-check against the NestJS 12 copy that
+    // @vendure/core v4 uses, so that types such as ModuleRef match. Remove once every package is on v4.
+    "paths": {
+      "@nestjs/common": [
+        "../../node_modules/@vendure/core/node_modules/@nestjs/common"
+      ],
+      "@nestjs/common/*": [
+        "../../node_modules/@vendure/core/node_modules/@nestjs/common/*"
+      ],
+      "@nestjs/core": [
+        "../../node_modules/@vendure/core/node_modules/@nestjs/core"
+      ],
+      "@nestjs/core/*": [
+        "../../node_modules/@vendure/core/node_modules/@nestjs/core/*"
+      ]
     }
+  }
 }

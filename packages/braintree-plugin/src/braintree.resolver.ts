@@ -37,7 +37,7 @@ export class BraintreeResolver {
                 'The orderId argument to the generateBraintreeClientToken mutation has been deprecated and may be omitted.',
             );
         }
-        const sessionOrder = await this.activeOrderService.getOrderFromContext(ctx);
+        const sessionOrder = await this.activeOrderService.getActiveOrder(ctx, undefined);
         if (!sessionOrder) {
             throw new InternalServerError(
                 'Cannot generate Braintree clientToken as there is no active Order.',
