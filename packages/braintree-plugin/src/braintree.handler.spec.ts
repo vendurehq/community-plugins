@@ -1,6 +1,8 @@
 import { ModuleRef } from '@nestjs/core';
 import { Test } from '@nestjs/testing';
 import { EntityHydrator, Injector, TransactionalConnection } from '@vendure/core';
+// Not exported from the package root. ConfigurableOperationDef.init() gets the translator with it.
+import { CONFIGURABLE_OPERATION_TRANSLATOR } from '@vendure/core/dist/common/constants';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { getGateway } from './braintree-common';
@@ -24,6 +26,7 @@ async function initHandler(pluginOptions: Record<string, any>) {
             { provide: BRAINTREE_PLUGIN_OPTIONS, useValue: pluginOptions },
             { provide: TransactionalConnection, useValue: {} },
             { provide: EntityHydrator, useValue: entityHydrator },
+            { provide: CONFIGURABLE_OPERATION_TRANSLATOR, useValue: {} },
         ],
     }).compile();
     await braintreePaymentMethodHandler.init(new Injector(moduleRef.get(ModuleRef)));

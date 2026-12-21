@@ -42,7 +42,7 @@ import { BraintreePluginOptions } from './types';
         `,
         resolvers: [BraintreeResolver],
     },
-    compatibility: '^3.0.0',
+    compatibility: '^4.0.0',
 })
 export class BraintreePlugin {
     static options: BraintreePluginOptions = {};

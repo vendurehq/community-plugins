@@ -36,7 +36,7 @@ const SentryOptionsProvider = {
         resolvers: () => (SentryPlugin.options.includeErrorTestMutation ? [SentryAdminTestResolver] : []),
     },
     exports: [SentryService],
-    compatibility: '^3.0.0',
+    compatibility: '^4.0.0',
 })
 export class SentryPlugin {
     static options: SentryPluginOptions = {};

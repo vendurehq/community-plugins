@@ -34,13 +34,13 @@
         "provenance": true
     },
     "peerDependencies": {
-        "@vendure/core": "^3.6.0-0",
-        "@vendure/common": "^3.6.0-0"
+        "@vendure/core": "^4.0.0-0",
+        "@vendure/common": "^4.0.0-0"
     },
     "devDependencies": {
-        "@vendure/common": "3.6.0-minor-202603280303",
-        "@vendure/core": "3.6.0-minor-202603280303",
-        "@vendure/testing": "3.6.0-minor-202603280303"
+        "@vendure/common": "4.0.0-major-202612210214",
+        "@vendure/core": "4.0.0-major-202612210214",
+        "@vendure/testing": "4.0.0-major-202612210214"
     },
     "dependencies": {
         "@sentry/nestjs": "^10.2.0",

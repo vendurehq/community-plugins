@@ -31,7 +31,7 @@ const StellateOptionsProvider = {
         schema: shopApiExtensions,
         resolvers: [SearchResponseFieldResolver],
     },
-    compatibility: '^3.0.0',
+    compatibility: '^4.0.0',
 })
 export class StellatePlugin implements OnApplicationBootstrap {
     static options: StellatePluginOptions;
